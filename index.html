@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>數字突擊隊｜甜甜賽道</title>
+<style>
+:root{--ink:#34405d;--pink:#ff8fb1;--blue:#79c9f5;--yellow:#ffd66b;--mint:#8fe0c0}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#fce9f1,#e8f5ff);font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:var(--ink);display:flex;justify-content:center;min-height:100vh;padding:calc(8px + env(safe-area-inset-top)) 8px calc(12px + env(safe-area-inset-bottom));overscroll-behavior:none;touch-action:pan-y}
+.wrap{width:min(100%,980px);min-width:0}header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 2px 10px;flex-wrap:wrap}h1{font-size:clamp(21px,4vw,30px);margin:0;color:#52618a}.sub{font-size:12px;color:#7783a1}
+.panel{background:#ffffffd9;border:2px solid #fff;border-radius:20px;padding:12px;box-shadow:0 8px 24px #8192b522}
+.hud{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:9px}.pill{background:#f4f7ff;border-radius:14px;padding:7px 12px;font-weight:800;font-size:14px}.pill b{color:#e66d9a}
+.stage{position:relative;overflow:hidden;border-radius:18px;background:#b9e8fb;border:3px solid #fff;touch-action:none}
+canvas{display:block;width:100%;height:auto;max-height:none;object-fit:contain;touch-action:none}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#34405d66;padding:16px}
+.dialog{background:#fff;border:3px solid #ffe2ec;border-radius:22px;padding:20px;text-align:center;width:min(92%,440px);box-shadow:0 10px 30px #26345133}
+.dialog h2{margin:0 0 8px;color:#e66d9a}.dialog p{line-height:1.6;margin:8px 0 14px}
+button{border:0;border-radius:14px;padding:13px 17px;min-height:48px;font-weight:800;font-size:16px;background:#ff91b3;color:#fff;cursor:pointer;box-shadow:0 4px 0 #dc7196;margin:4px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button.secondary{background:#82c9ee;box-shadow:0 4px 0 #5ba8d2;color:#24435b}button.gold{background:#ffd36b;box-shadow:0 4px 0 #dfae4c;color:#684b13}button:active{transform:translateY(3px);box-shadow:none}
+.actions{display:flex;justify-content:center;flex-wrap:wrap;margin-top:10px}.hint{text-align:center;font-size:12px;color:#71809b;margin:9px 0 0}
+.hidden{display:none!important}.stats{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:10px}.stat{background:#fff;border-radius:12px;padding:7px 10px;font-size:13px}
+@media(max-width:600px){
+ body{padding-left:6px;padding-right:6px}
+ header{margin-bottom:7px}
+ .panel{padding:7px;border-radius:16px}
+ .hud{gap:5px;margin-bottom:6px}
+ .pill{font-size:12px;padding:6px 8px;flex:1;text-align:center;min-width:62px}
+ .stage{border-width:2px}
+ .actions{display:grid;grid-template-columns:1fr 1fr 0.8fr;gap:5px;margin-top:8px}
+ .actions button{margin:0;padding:12px 4px;font-size:15px;min-height:54px}
+ .hint{font-size:11px;line-height:1.5}
+ .dialog{padding:16px 12px}
+ .dialog h2{font-size:22px}
+ .dialog p{font-size:14px}
+}
+</style></head>
+<body><main class="wrap">
+<header><div><h1>🌸 數字突擊隊</h1><div class="sub">甜甜賽道・選好數字門，帶領小隊突破終點！</div></div><div class="sub">單人休閒遊戲</div></header>
+<section class="panel">
+<div class="hud"><div class="pill">關卡 <b id="level">1</b></div><div class="pill">小隊 <b id="team">12</b></div><div class="pill">金幣 <b id="coins">0</b></div><div class="pill">火力 <b id="power">1</b></div><div class="pill">生命 <b id="hp">3</b></div></div>
+<div class="stage"><canvas id="game" width="900" height="600"></canvas>
+<div class="overlay" id="overlay"><div class="dialog"><h2 id="dlgTitle">準備出發！</h2><p id="dlgText">左右移動選擇數字門，讓小隊變得更強。遇到敵人會自動射擊，最後擊敗關卡首領！</p><div id="dlgExtra"></div><button id="mainBtn">開始第 1 關</button><button class="secondary" id="upgradeBtn">小隊升級</button></div></div></div>
+<div class="actions"><button class="secondary" id="leftBtn">◀ 左移</button><button class="secondary" id="rightBtn">右移 ▶</button><button class="gold" id="pauseBtn">暫停</button></div>
+<div class="hint">電腦：A / D 或 ← / →　手機：按住左右按鈕或直接拖曳角色</div>
+<div class="stats"><div class="stat">通關獎勵：依剩餘小隊與首領戰表現獲得金幣</div><div class="stat">升級：永久增加初始隊伍或火力</div></div>
+</section></main>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+const $=id=>document.getElementById(id);
+let saved={coins:0,teamLv:0,powerLv:0,best:1};try{saved={...saved,...JSON.parse(localStorage.getItem('numberSquadSave')||'{}')}}catch(e){}
+let level=1,team=12,power=1,hp=3,coins=saved.coins,mode='menu',x=450,keys={},gates=[],bullets=[],enemies=[],particles=[],boss=null,frame=0,scroll=0,gateIndex=0,score=0,spawnTimer=0,finishTimer=0;
+const laneMin=125,laneMax=775;
+function save(){saved.coins=coins;localStorage.setItem('numberSquadSave',JSON.stringify(saved))}
+function hud(){$('level').textContent=level;$('team').textContent=team;$('coins').textContent=coins;$('power').textContent=power;$('hp').textContent=hp}
+function overlay(title,txt,btn,extra=''){ $('dlgTitle').textContent=title;$('dlgText').textContent=txt;$('mainBtn').textContent=btn;$('dlgExtra').innerHTML=extra;$('overlay').classList.remove('hidden')}
+function hide(){ $('overlay').classList.add('hidden')}
+function start(){team=12+saved.teamLv*3;power=1+saved.powerLv;hp=3;score=0;x=450;frame=0;scroll=0;gates=[];bullets=[];enemies=[];particles=[];boss=null;gateIndex=0;spawnTimer=45;mode='run';hide();hud()}
+function upgrade(){let a=20+saved.teamLv*18,b=30+saved.powerLv*25;overlay('小隊整備站',`隊伍升級：${a} 金幣（初始人數 +3）\n火力升級：${b} 金幣（攻擊力 +1）\n目前金幣：${coins}`,'返回遊戲',`<button class="gold" id="buyTeam">隊伍升級 ${a}G</button><button class="secondary" id="buyPower">火力升級 ${b}G</button>`);$('buyTeam').onclick=()=>{if(coins>=a){coins-=a;saved.teamLv++;save();upgrade()}else $('dlgText').textContent='金幣不足，先去闖關吧！'};$('buyPower').onclick=()=>{if(coins>=b){coins-=b;saved.powerLv++;save();upgrade()}else $('dlgText').textContent='金幣不足，先去闖關吧！'};$('mainBtn').onclick=()=>{overlay('準備出發！','左右移動選擇數字門，敵人會自動出現。','開始第 '+level+' 關');$('mainBtn').onclick=start}}
+function gate(y,side,op,val){return {x:side,y,w:145,h:82,op,val,used:false}}
+function makeGates(){let ops=[['+',8],['×',2],['+',14],['×',2],['−',5],['+',20]];let a=ops[(level+gateIndex)%ops.length],b=ops[(level*2+gateIndex+2)%ops.length];if(a[0]==='−'&&team<8)a=['+',10];if(b[0]==='−'&&team<8)b=['+',12];gates=[gate(-100,290,a[0],a[1]),gate(-100,465,b[0],b[1])];gateIndex++}
+function applyGate(g){if(g.used)return;g.used=true;let old=team;if(g.op==='+')team+=g.val;else if(g.op==='×')team=Math.min(999,team*g.val);else team=Math.max(1,team-g.val);team=Math.min(999,team);burst(x,480,'#ffdc77',12);hud()}
+function burst(px,py,color,n){for(let i=0;i<n;i++)particles.push({x:px,y:py,vx:(Math.random()-.5)*5,vy:(Math.random()-.5)*5,life:25,color})}
+function enemy(){let e={x:170+Math.random()*560,y:-35,hp:3+level*1.5,max:3+level*1.5,r:19,speed:2.1+level*.12};enemies.push(e)}
+function shoot(){if(frame%Math.max(7,18-power*2)===0){let count=Math.min(5,1+Math.floor(team/18));for(let i=0;i<count;i++)bullets.push({x:x+(i-(count-1)/2)*18,y:460,vy:-8,damage:power+Math.floor(team/30)})}}
+function hitTest(a,b){return Math.abs(a.x-b.x)<(a.w||20)/2+(b.r||20)&&Math.abs(a.y-b.y)<(a.h||20)/2+(b.r||20)}
+function update(){
+ if(mode!=='run')return;frame++;scroll=(scroll+4)%80;
+ if(keys.left)x-=6;if(keys.right)x+=6;x=Math.max(laneMin,Math.min(laneMax,x));
+ if(frame%170===35&&gateIndex<level+2)makeGates();
+ gates.forEach(g=>{g.y+=4.2;if(!g.used&&g.y>420&&g.y<540&&Math.abs(x-g.x)<g.w/2+22)applyGate(g)});
+ gates=gates.filter(g=>g.y<650);
+ if(frame>180&&frame%Math.max(42,100-level*4)===0&&!boss)enemy();
+ shoot();
+ bullets.forEach(b=>b.y+=b.vy);bullets=bullets.filter(b=>b.y>-20);
+ enemies.forEach(e=>{e.y+=e.speed;bullets.forEach(b=>{if(!b.dead&&Math.hypot(b.x-e.x,b.y-e.y)<e.r+5){e.hp-=b.damage;b.dead=true;burst(b.x,b.y,'#fff2a8',3)}});if(e.y>465&&Math.abs(e.x-x)<38){e.y=700;team=Math.max(0,team-2);if(team===0){hp--;team=hp?4:0}hud()}});
+ bullets=bullets.filter(b=>!b.dead);enemies=enemies.filter(e=>e.hp>0&&e.y<680);
+ if(frame>level*180+520&&!boss){boss={x:450,y:-80,hp:80+level*30,max:80+level*30,phase:0};}
+ if(boss){boss.y=Math.min(145,boss.y+2);boss.phase++;if(boss.phase%42===0){enemies.push({x:100+Math.random()*700,y:160,hp:12+level*3,max:12+level*3,r:18,speed:2.6})}bullets.forEach(b=>{if(!b.dead&&Math.hypot(b.x-boss.x,b.y-boss.y)<70){boss.hp-=b.damage;b.dead=true;burst(b.x,b.y,'#ffe28a',2)}});if(boss.hp<=0){boss=null;win()}}
+ particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.life--});particles=particles.filter(p=>p.life>0);
+ if(team<=0&&hp<=0){lose()}
+ hud();
+}
+function win(){mode='win';let reward=Math.max(12,Math.floor(team/2)+level*8);coins+=reward;saved.best=Math.max(saved.best,level+1);save();hud();overlay('過關成功！','小隊成功突破終點！本關獲得 '+reward+' 枚金幣。剩餘隊伍：'+team+' 人。','下一關');$('mainBtn').onclick=()=>{level++;start()};}
+function lose(){mode='lose';overlay('這次差一點！','小隊人數耗盡了。可以升級初始隊伍或火力，再挑戰一次。','重新挑戰','<button class="gold" id="retryUpgrade">前往升級</button>');$('mainBtn').onclick=start;$('retryUpgrade').onclick=upgrade}
+function draw(){
+ ctx.clearRect(0,0,900,600);
+ // sky and track
+ ctx.fillStyle='#bceafb';ctx.fillRect(0,0,900,600);
+ ctx.fillStyle='#a5dfb7';ctx.fillRect(0,0,110,600);ctx.fillRect(790,0,110,600);
+ ctx.fillStyle='#ffe9a9';ctx.fillRect(110,0,680,600);
+ ctx.fillStyle='#fff4cf';for(let y=-80+scroll;y<650;y+=80){ctx.fillRect(440,y,20,42)}
+ // roadside flowers
+ for(let y=20;y<620;y+=90){flower(55,y+scroll%90);flower(845,y+scroll%90)}
+ gates.forEach(g=>{ctx.save();ctx.translate(g.x,g.y);ctx.fillStyle=g.used?'#c5cbd8':(g.op==='×'?'#8cafff':g.op==='−'?'#ff9c9c':'#78dcb9');round(-g.w/2,-g.h/2,g.w,g.h,18);ctx.fill();ctx.lineWidth=5;ctx.strokeStyle='#fff';ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 38px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(g.op+g.val,0,0);ctx.restore()});
+ enemies.forEach(e=>{ctx.fillStyle='#9a83dc';ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(e.x-6,e.y-3,4,0,7);ctx.arc(e.x+6,e.y-3,4,0,7);ctx.fill();ctx.fillStyle='#4b416d';ctx.fillRect(e.x-e.r,e.y-e.r-10,e.r*2,5);ctx.fillStyle='#ff8f9d';ctx.fillRect(e.x-e.r,e.y-e.r-10,e.r*2*Math.max(0,e.hp/e.max),5)});
+ if(boss){ctx.fillStyle='#ff8cae';ctx.beginPath();ctx.arc(boss.x,boss.y,62,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(boss.x-22,boss.y-7,10,0,7);ctx.arc(boss.x+22,boss.y-7,10,0,7);ctx.fill();ctx.fillStyle='#5b4762';ctx.fillRect(boss.x-60,boss.y-82,120,10);ctx.fillStyle='#f5d15d';ctx.fillRect(boss.x-60,boss.y-82,120*Math.max(0,boss.hp/boss.max),10);ctx.fillStyle='#fff';ctx.font='bold 18px system-ui';ctx.textAlign='center';ctx.fillText('大魔王',boss.x,boss.y+88)}
+ bullets.forEach(b=>{ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(b.x,b.y,5,10,0,0,7);ctx.fill();ctx.fillStyle='#ffd76b';ctx.beginPath();ctx.arc(b.x,b.y,3,0,7);ctx.fill()});
+ // squad
+ for(let i=0;i<Math.min(25,team);i++){let col=i%5,row=Math.floor(i/5);let px=x+(col-2)*13,py=500+row*12;ctx.fillStyle='#5aaee0';ctx.beginPath();ctx.arc(px,py,7,0,7);ctx.fill();ctx.fillStyle='#ffe0c5';ctx.beginPath();ctx.arc(px,py-8,5,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(px-4,py-9,2,2);ctx.fillRect(px+2,py-9,2,2)}
+ particles.forEach(p=>{ctx.globalAlpha=p.life/25;ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,3,0,7);ctx.fill();ctx.globalAlpha=1});
+ ctx.fillStyle='#52618a';ctx.font='bold 17px system-ui';ctx.textAlign='left';ctx.fillText('小隊 '+team+' 人',130,34);ctx.textAlign='right';ctx.fillText('第 '+level+' 關',770,34);
+}
+function round(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function flower(x,y){ctx.fillStyle='#fff';for(let i=0;i<5;i++){let a=i*Math.PI*2/5;ctx.beginPath();ctx.arc(x+Math.cos(a)*6,y+Math.sin(a)*6,4,0,7);ctx.fill()}ctx.fillStyle='#ffd36b';ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fill()}
+function loop(){update();draw();requestAnimationFrame(loop)}
+function setKey(k,v){keys[k]=v}
+$('leftBtn').onpointerdown=()=>setKey('left',true);$('leftBtn').onpointerup=$('leftBtn').onpointerleave=()=>setKey('left',false);
+$('rightBtn').onpointerdown=()=>setKey('right',true);$('rightBtn').onpointerup=$('rightBtn').onpointerleave=()=>setKey('right',false);
+window.addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=true;if(['ArrowRight','d','D'].includes(e.key))keys.right=true;if(e.key===' '&&mode==='run')pause()});
+window.addEventListener('keyup',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=false;if(['ArrowRight','d','D'].includes(e.key))keys.right=false});
+let dragging=false;c.addEventListener('pointerdown',e=>{dragging=true;movePointer(e)});c.addEventListener('pointermove',e=>{if(dragging)movePointer(e)});window.addEventListener('pointerup',()=>dragging=false);
+function movePointer(e){if(mode!=='run')return;let r=c.getBoundingClientRect();x=(e.clientX-r.left)/r.width*900}
+function pause(){if(mode==='run'){mode='pause';overlay('暫停中','休息一下，準備好再繼續。','繼續');$('mainBtn').onclick=()=>{mode='run';hide()}}else if(mode==='pause'){mode='run';hide()}}
+$('pauseBtn').onclick=pause;$('upgradeBtn').onclick=upgrade;$('mainBtn').onclick=start;hud();loop();
+})();
+</script></body></html>
